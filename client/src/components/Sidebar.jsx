@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import assets from '../assets/assets'
 import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../../context/AuthContext';
@@ -9,7 +9,6 @@ const Sidebar = () => {
   const {getUsers, users, selectedUser, unseenMessages, setSelectedUser, setUnseenMessages } = useContext(ChatContext);
 
   const {logout, onlineUsers} = useContext(AuthContext);
-  console.log("Online Users:", onlineUsers);
 
   const [input, setInput] = useState("");
 
@@ -19,7 +18,7 @@ const Sidebar = () => {
 
   useEffect(()=>{
     getUsers();
-  },[])
+  },[getUsers])
 
   return (
     <div className={`bg-[#8185B2]/10 h-full p-5 rounded-r-xl overflow-y-scroll text-white ${selectedUser ? "max-md:hidden" : ''}`}>
@@ -44,9 +43,6 @@ const Sidebar = () => {
 
         <div className='flex flex-col'>
           {filteredUsers.map((user, index)=>{
-             console.log("User ID:", user._id); // 👈 HERE
-              console.log("Check:", onlineUsers.includes(user._id));
-          
           return (
             <div onClick={() => {setSelectedUser(user); setUnseenMessages(prev=>({...prev, [user._id]:0}))}} key={index} className={`relative flex items-center gap-2 p-2 pl-4 rounded cursor-pointer max-sm:text-sm ${selectedUser?._id === user._id && 'bg-[#282142]/50'}`}>
               <img src={user?.profilePic || assets.avatar_icon} alt="" className='w-[35px] aspect-[1/1] rounded-full' />

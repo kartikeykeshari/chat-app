@@ -1,5 +1,6 @@
-import React, { useContext, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import toast from 'react-hot-toast'
 import assets from '../assets/assets';
 import { AuthContext } from '../../context/AuthContext';
 
@@ -8,24 +9,34 @@ const ProfilePage = () => {
   const {authUser, updateProfile} = useContext(AuthContext)
 
   const [selectedImg, setSelectedImg] = useState(null)
+  const [previewUrl, setPreviewUrl] = useState('')
   const navigate = useNavigate();
   const [name, setName] = useState(authUser.fullName)
   const[bio, setBio] = useState(authUser.bio)
 
+  useEffect(() => {
+    if (!selectedImg) {
+      setPreviewUrl('')
+      return undefined
+    }
+    const objectUrl = URL.createObjectURL(selectedImg)
+    setPreviewUrl(objectUrl)
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [selectedImg])
+
   const handleSubmit = async (e) =>{
     e.preventDefault();
     if(!selectedImg){
-      await updateProfile({fullName: name, bio});
-      navigate('/');
+      if (await updateProfile({fullName: name.trim(), bio: bio.trim()})) navigate('/');
       return;
     }
     const reader = new FileReader();
     reader.readAsDataURL(selectedImg);
     reader.onload = async ()=>{
       const base64Image = reader.result;
-      await updateProfile({profilePic: base64Image, fullName: name, bio});
-      navigate('/');
+      if (await updateProfile({profilePic: base64Image, fullName: name.trim(), bio: bio.trim()})) navigate('/');
     }
+    reader.onerror = () => toast.error('Could not read this image')
   }
 
   return (
@@ -38,7 +49,7 @@ const ProfilePage = () => {
             <label htmlFor="avatar" className='flex items-center gap-3 cursor-pointer'>
               <input onChange={(e)=>setSelectedImg(e.target.files[0])}
               type="file" id="avatar" accept='.png, .jpg, .jpeg' hidden />
-              <img src={selectedImg ? URL.createObjectURL(selectedImg) : assets.avatar_icon} alt="" 
+              <img src={previewUrl || authUser.profilePic || assets.avatar_icon} alt="Profile preview"
               className={`w-12 h-12 ${selectedImg && 'rounded-full'}`}/>
               upload profile image
             </label>

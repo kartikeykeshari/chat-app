@@ -1,97 +1,177 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { AuthContext } from "./AuthContext";
 import toast from "react-hot-toast";
 
-
-
 export const ChatContext = createContext();
 
-export const ChatProvider = ({ children })=>{
+export const ChatProvider = ({ children }) => {
+  const [messages, setMessages] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [selectedUser, setSelectedUser] = useState(null);
+  const [unseenMessages, setUnseenMessages] = useState({});
+  const { socket, axios, authUser } = useContext(AuthContext);
 
-    const [messages, setMessages] = useState([]);
-    const [users, setUsers] = useState([]);
-    const [selectedUser, setSelectedUser] = useState(null);
-    const [unseenMessages, setUnseenMessages] = useState({})
-
-    const {socket, axios} = useContext(AuthContext);
-
-    // function to get all users for sidebar
-    const getUsers = async () => {
-        try {
-            const { data } = await axios.get("api/messages/users");
-            if(data.success){
-                setUsers(data.users)
-                setUnseenMessages(data.unseenMessages)
-            }
-        } catch (error) {
-            toast.error(error.message)
-        }
+  const getUsers = useCallback(async () => {
+    try {
+      const { data } = await axios.get("/api/messages/users");
+      if (data.success) {
+        setUsers(data.users);
+        setUnseenMessages(data.unseenMessages);
+      }
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message);
     }
+  }, [axios]);
 
-    // function to get messages for selected user
-    const getMessages = async (userId)=>{
-        try {
-            const {data} = await axios.get(`/api/messages/${userId}`);
-            if(data.success){
-                setMessages(data.messages)    //do the changes according here.
-            }
-        } catch (error) {
-            toast.error(error.message)
-        }
+  const getMessages = useCallback(async (userId, signal) => {
+    try {
+      const { data } = await axios.get(`/api/messages/${userId}`, { signal });
+      if (data.success) setMessages(data.messages);
+    } catch (error) {
+      if (error.code !== "ERR_CANCELED") {
+        toast.error(error.response?.data?.message || error.message);
+      }
     }
+  }, [axios]);
 
-    // function to send message to selected user
-    const sendMessage = async (messageData) =>{
-        try {
-            const {data} = await axios.post(`/api/messages/send/${selectedUser._id}`,messageData);
-            if(data.success){
-                setMessages((prevMessages)=>[...prevMessages, data.newMessage])
-            }else{
-                toast.error(data.message);
-            }
-        } catch (error) {
-            toast.error(data.message);
-        }
+  const sendMessage = useCallback(async (messageData) => {
+    if (!selectedUser) return false;
+
+    try {
+      const { data } = await axios.post(`/api/messages/send/${selectedUser._id}`, messageData);
+      if (!data.success) {
+        toast.error(data.message);
+        return false;
+      }
+
+      setMessages((previousMessages) => [...previousMessages, data.newMessage]);
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message);
+      return false;
     }
+  }, [axios, selectedUser]);
 
-
-    // function to subscribe to messages for selected user
-    const subscribeToMessages = async () =>{
-        if(!socket) return;
-        
-        socket.on("newMessage", (newMessage)=>{
-            if(selectedUser && newMessage.senderId === selectedUser._id){
-                newMessage.seen = true;
-                setMessages((prevMessages)=> [...prevMessages, newMessage]);
-                axios.put(`/api/messages/mark/${newMessage._id}`);
-            }else{
-                setUnseenMessages((prevUnseenMessages)=>({
-                    ...prevUnseenMessages, [newMessage.senderId] :
-                    prevUnseenMessages[newMessage.senderId] ? prevUnseenMessages
-                    [newMessage.senderId]+1 : 1
-                }))
-            }
-        })
+  const editMessage = useCallback(async (messageId, changes) => {
+    try {
+      const { data } = await axios.put(`/api/messages/edit/${messageId}`, changes);
+      if (!data.success) {
+        toast.error(data.message);
+        return false;
+      }
+      setMessages((previousMessages) => previousMessages.map((message) =>
+        message._id === messageId ? data.message : message
+      ));
+      toast.success("Message updated");
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message);
+      return false;
     }
+  }, [axios]);
 
-    // function to unsuscribe from messages
-    const unsubscribeFromMessages = ()=>{
-        if(socket) socket.off("newMessage");
+  const deleteMessage = useCallback(async (messageId) => {
+    try {
+      const { data } = await axios.delete(`/api/messages/${messageId}`);
+      if (!data.success) {
+        toast.error(data.message);
+        return false;
+      }
+      setMessages((previousMessages) => previousMessages.filter((message) => message._id !== messageId));
+      toast.success(data.scope === "me" ? "Message deleted for you" : "Message deleted for everyone");
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message);
+      return false;
     }
+  }, [axios]);
 
-    useEffect(()=>{
-        subscribeToMessages();
-        return ()=> unsubscribeFromMessages();
-    },[socket, selectedUser])
+  useEffect(() => {
+    if (!socket) return undefined;
 
-    const value = {
-        messages, users, selectedUser, getUsers, getMessages, sendMessage,
-        setSelectedUser, unseenMessages, setUnseenMessages
-    }
+    const handleNewMessage = (newMessage) => {
+      if (newMessage.senderId === authUser?._id) return;
 
-    return(
-        <ChatContext.Provider value={value}>
-            { children }
-        </ChatContext.Provider>
-    )
-}
+      axios.put(`/api/messages/delivered/${newMessage._id}`).catch(() => {});
+
+      if (selectedUser && newMessage.senderId === selectedUser._id) {
+        setMessages((previousMessages) =>
+          previousMessages.some((message) => message._id === newMessage._id)
+            ? previousMessages
+            : [...previousMessages, newMessage]
+        );
+        setUnseenMessages((previous) => ({ ...previous, [newMessage.senderId]: 0 }));
+        axios.put(`/api/messages/mark/${newMessage._id}`).catch(() => {});
+        return;
+      }
+
+      setUnseenMessages((previous) => ({
+        ...previous,
+        [newMessage.senderId]: (previous[newMessage.senderId] || 0) + 1,
+      }));
+    };
+
+    const handleMessageUpdated = (updatedMessage) => {
+      setMessages((previousMessages) => previousMessages.map((message) =>
+        message._id === updatedMessage._id ? updatedMessage : message
+      ));
+    };
+
+    const handleMessageStatusUpdated = ({ _id, delivered, seen }) => {
+      setMessages((previousMessages) => previousMessages.map((message) =>
+        message._id === _id ? { ...message, delivered, seen } : message
+      ));
+    };
+
+    const handleMessageDeleted = ({ _id, senderId, seen }) => {
+      setMessages((previousMessages) => previousMessages.filter((message) => message._id !== _id));
+      if (senderId && senderId !== authUser?._id && !seen) {
+        setUnseenMessages((previous) => ({
+          ...previous,
+          [senderId]: Math.max(0, (previous[senderId] || 0) - 1),
+        }));
+      }
+    };
+
+    const handleMessageHidden = ({ _id, userId, senderId, seen }) => {
+      if (userId !== authUser?._id) return;
+      setMessages((previousMessages) => previousMessages.filter((message) => message._id !== _id));
+      if (senderId && senderId !== authUser?._id && !seen) {
+        setUnseenMessages((previous) => ({
+          ...previous,
+          [senderId]: Math.max(0, (previous[senderId] || 0) - 1),
+        }));
+      }
+    };
+
+    socket.on("newMessage", handleNewMessage);
+    socket.on("messageUpdated", handleMessageUpdated);
+    socket.on("messageStatusUpdated", handleMessageStatusUpdated);
+    socket.on("messageDeleted", handleMessageDeleted);
+    socket.on("messageHidden", handleMessageHidden);
+    return () => {
+      socket.off("newMessage", handleNewMessage);
+      socket.off("messageUpdated", handleMessageUpdated);
+      socket.off("messageStatusUpdated", handleMessageStatusUpdated);
+      socket.off("messageDeleted", handleMessageDeleted);
+      socket.off("messageHidden", handleMessageHidden);
+    };
+  }, [socket, selectedUser, authUser?._id, axios]);
+
+  const value = useMemo(() => ({
+    messages,
+    users,
+    selectedUser,
+    setMessages,
+    getUsers,
+    getMessages,
+    sendMessage,
+    editMessage,
+    deleteMessage,
+    setSelectedUser,
+    unseenMessages,
+    setUnseenMessages,
+  }), [messages, users, selectedUser, getUsers, getMessages, sendMessage, editMessage, deleteMessage, unseenMessages]);
+
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+};
