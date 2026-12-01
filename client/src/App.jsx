@@ -9,8 +9,8 @@ import { AuthContext } from '../context/AuthContext'
 const App = () => {
   const {authUser} = useContext(AuthContext)
   return (
-    <div className="bg-[url('/bgImage.svg')] bg-cover bg-center min-h-screen">
-      <Toaster />
+    <div className="app-backdrop">
+      <Toaster position="top-right" toastOptions={{ duration: 3500 }} />
       <Routes>
         <Route path='/' element = {authUser ? <HomePage /> : <Navigate to="/login" />}/>
         <Route path='/login' element = {!authUser ? <LoginPage /> : <Navigate to="/" />}/>

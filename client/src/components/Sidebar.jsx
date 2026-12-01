@@ -8,7 +8,7 @@ const Sidebar = () => {
 
   const {getUsers, users, selectedUser, unseenMessages, setSelectedUser, setUnseenMessages } = useContext(ChatContext);
 
-  const {logout, onlineUsers} = useContext(AuthContext);
+  const {authUser, logout, onlineUsers} = useContext(AuthContext);
 
   const [input, setInput] = useState("");
 
@@ -21,47 +21,55 @@ const Sidebar = () => {
   },[getUsers])
 
   return (
-    <div className={`bg-[#8185B2]/10 h-full p-5 rounded-r-xl overflow-y-scroll text-white ${selectedUser ? "max-md:hidden" : ''}`}>
-        <div className='pb-5'>
+    <aside className={`h-full overflow-y-auto border-r border-slate-100 bg-slate-50/90 p-5 text-slate-800 ${selectedUser ? "max-md:hidden" : ''}`}>
+        <div className='border-b border-slate-200/80 pb-5'>
           <div className='flex justify-between items-center'>
-            <img src={assets.logo} alt="logo" className='max-w-40' />
+            <div className='flex items-center gap-2.5'>
+              <img src={assets.logo_icon} alt="" className='h-9 w-9' />
+              <div><p className='font-bold tracking-tight text-slate-900'>QuickChat</p><p className='text-xs text-slate-400'>Your conversations</p></div>
+            </div>
             <div className='relative py-2 group'>
-              <img src={assets.menu_icon} alt="Menu" className='max-h-5 cursor-pointer' />
-              <div className='absolute top-full right-0 z-20 w-32 p-5 rounded-md bg-[#282142] border border-gray-600 text-gray-100 hidden group-hover:block'>
-                <p onClick={()=>navigate('/profile')} className='cursor-pointer text-sm'>Edit Profile</p>
-                <hr className='my-2 border-t border-gray-500' />
-                <p onClick={()=> logout()} className='cursor-pointer text-sm'>Logout</p>
+              <button type='button' aria-label='Open account menu' title={authUser?.fullName || 'Account'} className='h-10 w-10 overflow-hidden rounded-full border-2 border-white bg-white shadow-sm ring-1 ring-slate-200 hover:ring-violet-300'>
+                <img src={authUser?.profilePic || assets.avatar_icon} alt={authUser?.fullName ? `${authUser.fullName}'s profile` : 'Profile'} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = assets.avatar_icon }} className='h-full w-full object-cover' />
+              </button>
+              <div className='absolute right-0 top-full z-20 hidden w-40 rounded-xl border border-slate-200 bg-white p-2 text-slate-700 shadow-xl group-hover:block group-focus-within:block'>
+                <button type='button' onClick={()=>navigate('/profile')} className='w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-slate-50'>Edit profile</button>
+                <button type='button' onClick={()=> logout()} className='w-full rounded-lg px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50'>Log out</button>
               </div>
             </div>
           </div>
 
-          <div className='bg-[#282142] rounded-full flex items-center gap-2 py-3 px-4 mt-5'>
-            <img src={assets.search_icon} alt="Search" className='w-3' />
-            <input onChange={(e)=>setInput(e.target.value)} type="text" className='bg-transparent border-none outline-none text-white text-xs placeholder-[#c8c8c8] flex-1' placeholder='Search User...'/>
-          </div>
+          <label className='mt-5 flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-sm focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-100'>
+            <img src={assets.search_icon} alt='' className='w-4 opacity-50' />
+            <input aria-label='Search conversations' onChange={(e)=>setInput(e.target.value)} type="text" className='min-w-0 flex-1 border-none bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400' placeholder='Search people'/>
+            </label>
         </div>
 
-        <div className='flex flex-col'>
+        <div className='flex flex-col gap-1 pt-4'>
+          <p className='mb-2 px-2 text-xs font-bold uppercase tracking-[.12em] text-slate-400'>Messages</p>
           {filteredUsers.map((user, index)=>{
           return (
-            <div onClick={() => {setSelectedUser(user); setUnseenMessages(prev=>({...prev, [user._id]:0}))}} key={index} className={`relative flex items-center gap-2 p-2 pl-4 rounded cursor-pointer max-sm:text-sm ${selectedUser?._id === user._id && 'bg-[#282142]/50'}`}>
-              <img src={user?.profilePic || assets.avatar_icon} alt="" className='w-[35px] aspect-[1/1] rounded-full' />
-              <div className='flex flex-col leading-5'>
-                <p>{user.fullName}</p>
+            <button type='button' onClick={() => {setSelectedUser(user); setUnseenMessages(prev=>({...prev, [user._id]:0}))}} key={index} className={`relative flex w-full items-center gap-3 rounded-xl p-3 text-left hover:bg-white ${selectedUser?._id === user._id ? 'bg-white shadow-sm ring-1 ring-slate-200' : ''}`}>
+              <div className='relative shrink-0'><img src={user?.profilePic || assets.avatar_icon} alt="" className='h-11 w-11 rounded-full object-cover ring-2 ring-white' />
+                <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white ${onlineUsers.some(id => id.toString() === user._id.toString()) ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+              </div>
+              <div className='min-w-0 flex-1'>
+                <p className='truncate text-sm font-semibold text-slate-800'>{user.fullName}</p>
                 {
                   onlineUsers.some(id => id.toString() === user._id.toString())
                   ?
-                  <span className='text-green-400 text-xs'>Online</span>
+                  <span className='text-xs text-emerald-600'>Online</span>
                   :
-                  <span className='text-neutral-400 text-xs'>Offline</span>
+                  <span className='text-xs text-slate-400'>Offline</span>
                 }
               </div>
               
-              {unseenMessages[user._id] > 0 && <p className='absolute top-4 right-4 text-xs h-5 w-5 flex justify-center items-center rounded-full bg-violet-500/50'>{unseenMessages[user._id]}</p>}
-            </div>
+              {unseenMessages[user._id] > 0 && <span className='flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-600 px-1.5 text-[11px] font-bold text-white'>{unseenMessages[user._id]}</span>}
+            </button>
           )})}
+          {filteredUsers.length === 0 && <p className='px-3 py-8 text-center text-sm text-slate-400'>No people found.</p>}
         </div>
-    </div>
+    </aside>
   )
 }
 
