@@ -45,11 +45,13 @@ const LoginPage = () => {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [bio, setBio] = useState('')
   const [signupStep, setSignupStep] = useState(1)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const { login } = useContext(AuthContext)
   const isSignup = currState === 'Sign up'
 
-  const onSubmitHandler = (event) => {
+  const onSubmitHandler = async (event) => {
     event.preventDefault()
+    if (isSubmitting) return
 
     if (isSignup && signupStep === 1) {
       if (password.length < 6) {
@@ -70,7 +72,14 @@ const LoginPage = () => {
       credentials.confirmPassword = confirmPassword
       credentials.bio = bio.trim()
     }
-    login(isSignup ? 'signup' : 'login', credentials)
+    setIsSubmitting(true)
+    try {
+      await login(isSignup ? 'signup' : 'login', credentials)
+    } catch (error) {
+      toast.error(error.message || 'Unable to connect. Please try again.')
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const switchMode = () => {
@@ -80,7 +89,7 @@ const LoginPage = () => {
   }
 
   return (
-    <main className='auth-page'>
+    <main className='auth-page' aria-busy={isSubmitting}>
       <section className='auth-intro' aria-label='QuickChat introduction'>
         <div className='auth-brand'>
           <span className='auth-brand-mark'><img src={assets.logo_icon} alt='' className='h-7 w-7' /></span>
@@ -121,17 +130,24 @@ const LoginPage = () => {
 
           {isSignup && signupStep === 2 && <label className='auth-field'>Your bio<textarea autoFocus onChange={(event) => setBio(event.target.value)} value={bio} rows={4} maxLength={280} placeholder='A short introduction' required /></label>}
 
-          <button type='submit' className='auth-submit'>
-            {isSignup ? (signupStep === 1 ? 'Continue' : 'Create account') : 'Log in'}
+          <button type='submit' disabled={isSubmitting} className='auth-submit disabled:cursor-wait disabled:opacity-70'>
+            {isSubmitting ? 'Please wait…' : isSignup ? (signupStep === 1 ? 'Continue' : 'Create account') : 'Log in'}
           </button>
         </div>
 
         <p className='auth-switch'>
           {isSignup ? 'Already have an account?' : 'New to QuickChat?'}{' '}
-          <button type='button' onClick={switchMode}>{isSignup ? 'Log in' : 'Create an account'}</button>
+          <button type='button' onClick={switchMode} disabled={isSubmitting}>{isSignup ? 'Log in' : 'Create an account'}</button>
         </p>
         <p className='auth-privacy'>By continuing, you agree to use QuickChat respectfully.</p>
       </form>
+      {isSubmitting && <div className='auth-loading-overlay' role='status' aria-live='polite'>
+        <div className='auth-loading-card'>
+          <span className='auth-loading-spinner' aria-hidden='true' />
+          <p className='auth-loading-title'>{isSignup ? 'Creating your account' : 'Signing you in'}</p>
+          <p className='auth-loading-copy'>Please wait while we connect securely.</p>
+        </div>
+      </div>}
     </main>
   )
 }
