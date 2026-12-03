@@ -75,7 +75,11 @@ JWT_SECRET=your_secret
 CLOUDINARY_CLOUD_NAME=your_name
 CLOUDINARY_API_KEY=your_key
 CLOUDINARY_API_SECRET=your_secret
+MSG91_AUTH_KEY=your_msg91_auth_key
+MSG91_OTP_TEMPLATE_ID=your_msg91_otp_template_id
 ```
+
+Phone sign-in needs an MSG91 OTP template that includes the `##OTP##` variable. Add the MSG91 values to the server environment; never add them to the client environment.
 
 Run backend:
 

@@ -10,6 +10,7 @@ export const AuthContext = createContext();
 
 export const AuthProvider = ({ children }) => {
   const [token, setToken] = useState(() => localStorage.getItem("token"));
+  const [isAuthLoading, setIsAuthLoading] = useState(() => Boolean(localStorage.getItem("token")));
   const [authUser, setAuthUser] = useState(null);
   const [onlineUsers, setOnlineUsers] = useState([]);
   const [socket, setSocket] = useState(null);
@@ -34,9 +35,19 @@ export const AuthProvider = ({ children }) => {
       if (data.success) {
         setAuthUser(data.user);
         connectSocket(data.user, authToken);
+      } else {
+        localStorage.removeItem("token");
+        delete axios.defaults.headers.common.token;
+        setToken(null);
       }
     } catch (error) {
       console.error("Auth check failed:", error.response?.data?.message || error.message);
+      localStorage.removeItem("token");
+      delete axios.defaults.headers.common.token;
+      setToken(null);
+      setAuthUser(null);
+    } finally {
+      setIsAuthLoading(false);
     }
   }, [connectSocket]);
 
@@ -57,6 +68,42 @@ export const AuthProvider = ({ children }) => {
       return true;
     } catch (error) {
       toast.error(error.response?.data?.message || error.message);
+      return false;
+    }
+  }, [connectSocket]);
+
+  const requestPhoneOtp = useCallback(async (details) => {
+    try {
+      const { data } = await axios.post("/api/auth/send-otp", details);
+      if (!data.success) {
+        toast.error(data.message);
+        return false;
+      }
+      toast.success(data.message);
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || "Could not send verification code");
+      return false;
+    }
+  }, []);
+
+  const verifyPhoneOtp = useCallback(async (details) => {
+    try {
+      const { data } = await axios.post("/api/auth/verify-otp", details);
+      if (!data.success) {
+        toast.error(data.message);
+        return false;
+      }
+
+      axios.defaults.headers.common.token = data.token;
+      localStorage.setItem("token", data.token);
+      setToken(data.token);
+      setAuthUser(data.userData);
+      connectSocket(data.userData, data.token);
+      toast.success(data.message);
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || "Could not verify your number");
       return false;
     }
   }, [connectSocket]);
@@ -90,7 +137,10 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setIsAuthLoading(false);
+      return;
+    }
     axios.defaults.headers.common.token = token;
     checkAuth(token);
   }, [token, checkAuth]);
@@ -98,12 +148,15 @@ export const AuthProvider = ({ children }) => {
   const value = useMemo(() => ({
     axios,
     authUser,
+    isAuthLoading,
     onlineUsers,
     socket,
     login,
+    requestPhoneOtp,
+    verifyPhoneOtp,
     logout,
     updateProfile,
-  }), [authUser, onlineUsers, socket, login, logout, updateProfile]);
+  }), [authUser, isAuthLoading, onlineUsers, socket, login, requestPhoneOtp, verifyPhoneOtp, logout, updateProfile]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

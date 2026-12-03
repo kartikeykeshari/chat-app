@@ -55,7 +55,7 @@ io.on("connection", (socket) => {
 });
 
 app.use(cors(corsOptions));
-app.use(express.json({ limit: "4mb" }));
+app.use(express.json({ limit: "24mb" }));
 app.get("/api/status", (_req, res) => res.send("Server is live..."));
 app.use("/api/auth", userRouter);
 app.use("/api/messages", messageRouter);

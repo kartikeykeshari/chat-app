@@ -59,7 +59,7 @@ export const login = async (req, res)=> {
         if (typeof email !== "string" || typeof password !== "string" || !email.trim() || !password) {
             return res.status(400).json({ success: false, message: "Email and password are required" });
         }
-        const userData = await User.findOne({ email: email?.trim().toLowerCase() });
+        const userData = await User.findOne({ email: email?.trim().toLowerCase() }).select("+password");
         if (!userData) {
             return res.status(401).json({ success: false, message: "Invalid email or password" });
         }

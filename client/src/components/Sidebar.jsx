@@ -8,9 +8,11 @@ const Sidebar = () => {
 
   const {getUsers, users, selectedUser, unseenMessages, setSelectedUser, setUnseenMessages } = useContext(ChatContext);
 
-  const {authUser, logout, onlineUsers} = useContext(AuthContext);
+  const {axios, authUser, logout, onlineUsers} = useContext(AuthContext);
 
   const [input, setInput] = useState("");
+  const [phoneMatch, setPhoneMatch] = useState(null);
+  const [isPhoneSearching, setIsPhoneSearching] = useState(false);
 
   const navigate = useNavigate();
 
@@ -19,6 +21,39 @@ const Sidebar = () => {
   useEffect(()=>{
     getUsers();
   },[getUsers])
+
+  useEffect(() => {
+    if (input.replace(/\D/g, "").length < 8 || !/^\s*(\+|00)/.test(input)) {
+      setPhoneMatch(null);
+      setIsPhoneSearching(false);
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setIsPhoneSearching(true);
+      try {
+        const { data } = await axios.get("/api/messages/users/search", {
+          params: { phone: input },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setPhoneMatch(data.user);
+      } catch (error) {
+        if (error.code !== "ERR_CANCELED") setPhoneMatch(null);
+      } finally {
+        if (!controller.signal.aborted) setIsPhoneSearching(false);
+      }
+    }, 350);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [axios, input]);
+
+  const visibleUsers = phoneMatch && !filteredUsers.some((user) => user._id === phoneMatch._id)
+    ? [...filteredUsers, phoneMatch]
+    : filteredUsers;
 
   return (
     <aside className={`h-full overflow-y-auto border-r border-slate-100 bg-slate-50/90 p-5 text-slate-800 ${selectedUser ? "max-md:hidden" : ''}`}>
@@ -41,13 +76,13 @@ const Sidebar = () => {
 
           <label className='mt-5 flex items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-sm focus-within:border-violet-300 focus-within:ring-4 focus-within:ring-violet-100'>
             <img src={assets.search_icon} alt='' className='w-4 opacity-50' />
-            <input aria-label='Search conversations' onChange={(e)=>setInput(e.target.value)} type="text" className='min-w-0 flex-1 border-none bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400' placeholder='Search people'/>
+            <input aria-label='Search people by name or phone number' onChange={(e)=>setInput(e.target.value)} type="search" className='min-w-0 flex-1 border-none bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400' placeholder='Name or +country code'/>
             </label>
         </div>
 
         <div className='flex flex-col gap-1 pt-4'>
           <p className='mb-2 px-2 text-xs font-bold uppercase tracking-[.12em] text-slate-400'>Messages</p>
-          {filteredUsers.map((user, index)=>{
+          {visibleUsers.map((user, index)=>{
           return (
             <button type='button' onClick={() => {setSelectedUser(user); setUnseenMessages(prev=>({...prev, [user._id]:0}))}} key={index} className={`relative flex w-full items-center gap-3 rounded-xl p-3 text-left hover:bg-white ${selectedUser?._id === user._id ? 'bg-white shadow-sm ring-1 ring-slate-200' : ''}`}>
               <div className='relative shrink-0'><img src={user?.profilePic || assets.avatar_icon} alt="" className='h-11 w-11 rounded-full object-cover ring-2 ring-white' />
@@ -67,7 +102,7 @@ const Sidebar = () => {
               {unseenMessages[user._id] > 0 && <span className='flex h-5 min-w-5 items-center justify-center rounded-full bg-violet-600 px-1.5 text-[11px] font-bold text-white'>{unseenMessages[user._id]}</span>}
             </button>
           )})}
-          {filteredUsers.length === 0 && <p className='px-3 py-8 text-center text-sm text-slate-400'>No people found.</p>}
+          {visibleUsers.length === 0 && <p className='px-3 py-8 text-center text-sm text-slate-400'>{isPhoneSearching ? 'Searching this number…' : input.replace(/\D/g, '').length >= 8 ? /^\s*(\+|00)/.test(input) ? 'No account uses this number yet.' : 'Include the country code, for example +91.' : 'No people found.'}</p>}
         </div>
     </aside>
   )

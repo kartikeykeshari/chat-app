@@ -45,12 +45,43 @@ export const ChatProvider = ({ children }) => {
       }
 
       setMessages((previousMessages) => [...previousMessages, data.newMessage]);
-      return true;
+      return data.newMessage;
     } catch (error) {
       toast.error(error.response?.data?.message || error.message);
       return false;
     }
   }, [axios, selectedUser]);
+
+  const updateLiveLocation = useCallback(async (messageId, location) => {
+    try {
+      const { data } = await axios.put(`/api/messages/live-location/${messageId}`, location);
+      if (!data.success) return false;
+      setMessages((previousMessages) => previousMessages.map((message) =>
+        message._id === messageId ? data.message : message
+      ));
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }, [axios]);
+
+  const stopLiveLocation = useCallback(async (messageId) => {
+    try {
+      const { data } = await axios.put(`/api/messages/live-location/${messageId}/stop`);
+      if (!data.success) {
+        toast.error(data.message);
+        return false;
+      }
+      setMessages((previousMessages) => previousMessages.map((message) =>
+        message._id === messageId ? data.message : message
+      ));
+      toast.success("Live location sharing stopped");
+      return true;
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message);
+      return false;
+    }
+  }, [axios]);
 
   const editMessage = useCallback(async (messageId, changes) => {
     try {
@@ -166,12 +197,14 @@ export const ChatProvider = ({ children }) => {
     getUsers,
     getMessages,
     sendMessage,
+    updateLiveLocation,
+    stopLiveLocation,
     editMessage,
     deleteMessage,
     setSelectedUser,
     unseenMessages,
     setUnseenMessages,
-  }), [messages, users, selectedUser, getUsers, getMessages, sendMessage, editMessage, deleteMessage, unseenMessages]);
+  }), [messages, users, selectedUser, getUsers, getMessages, sendMessage, updateLiveLocation, stopLiveLocation, editMessage, deleteMessage, unseenMessages]);
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 };
